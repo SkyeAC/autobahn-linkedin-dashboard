@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "Dashboard (static server)",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": ["-m", "http.server", "3000"],
+      "port": 3000
+    },
+    {
+      "name": "Build data.js",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": ["build.py"],
+      "port": null
+    }
+  ]
+}

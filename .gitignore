@@ -1,0 +1,15 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+
+# macOS
+.DS_Store
+
+# Raw CSVs — comment these out if you want to track source data in git
+data/*.csv
+
+# Keep the compiled output and assets
+!data.js
+!data/assets/
+!data/competitors/
