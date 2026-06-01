@@ -6,35 +6,145 @@
   <title>Autobahn Consultants — LinkedIn Dashboard</title>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@3.0.1/dist/chartjs-plugin-annotation.min.js"></script>
-  <script src="data.js"></script>
+  <script src="https://unpkg.com/xlsx/dist/xlsx.full.min.js"></script>
+  <!-- data.js overrides DASHBOARD_DATA if present (GitHub Pages deploy) -->
+  <script>window.DASHBOARD_DATA = null;</script>
+  <script src="data.js" onerror="void(0)"></script>
   <style>
-    /* ── Brand tokens ─────────────────────────────────────────── */
     :root {
-      --deep-green:      #0E715C;
-      --bright-green:    #149338;
-      --ink:             #0B0B0B;
-      --white:           #FFFFFF;
-      --yellow:          #F5E400;
-      --surface:         #F4F6F4;
-      --card:            #FFFFFF;
-      --border:          #DDE5E0;
-      --muted:           #5C6D65;
-      --radius:          14px;
-      --radius-sm:       8px;
-      --shadow:          0 1px 3px rgba(0,0,0,.06), 0 4px 16px rgba(0,0,0,.07);
+      --deep-green:   #0E715C;
+      --bright-green: #149338;
+      --ink:          #0B0B0B;
+      --white:        #FFFFFF;
+      --yellow:       #F5E400;
+      --surface:      #F4F6F4;
+      --border:       #DDE5E0;
+      --muted:        #5C6D65;
+      --radius:       14px;
+      --shadow:       0 1px 3px rgba(0,0,0,.06), 0 4px 16px rgba(0,0,0,.07);
     }
-
-    /* ── Reset ────────────────────────────────────────────────── */
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-    html { scroll-behavior: smooth; }
     body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       background: var(--surface);
       color: var(--ink);
       -webkit-font-smoothing: antialiased;
     }
 
-    /* ── Header ───────────────────────────────────────────────── */
+    /* ── Drop zone overlay ──────────────────────────────────────── */
+    .drop-screen {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 40px 24px;
+      background: var(--surface);
+    }
+    .drop-screen img.drop-logo {
+      height: 52px;
+      margin-bottom: 40px;
+    }
+    .drop-box {
+      background: var(--white);
+      border: 2px dashed var(--border);
+      border-radius: 20px;
+      padding: 56px 48px;
+      text-align: center;
+      max-width: 520px;
+      width: 100%;
+      cursor: pointer;
+      transition: border-color .2s, background .2s;
+    }
+    .drop-box.drag-over {
+      border-color: var(--deep-green);
+      background: #f0faf6;
+    }
+    .drop-icon { font-size: 52px; margin-bottom: 20px; }
+    .drop-box h2 {
+      font-size: 22px;
+      font-weight: 800;
+      margin-bottom: 10px;
+    }
+    .drop-box p {
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.6;
+      margin-bottom: 24px;
+    }
+    .drop-files {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-bottom: 28px;
+      text-align: left;
+    }
+    .drop-file-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 14px;
+      background: var(--surface);
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--muted);
+    }
+    .drop-file-row.ready { color: var(--deep-green); background: #e8f4f0; }
+    .drop-file-dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: var(--border);
+      flex-shrink: 0;
+    }
+    .drop-file-row.ready .drop-file-dot { background: var(--deep-green); }
+    .drop-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--deep-green);
+      color: var(--white);
+      border: none;
+      border-radius: 100px;
+      padding: 13px 28px;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      width: 100%;
+      justify-content: center;
+    }
+    .drop-btn:disabled { opacity: .45; cursor: not-allowed; }
+    .drop-btn.ready { background: var(--bright-green); }
+    .drop-hint {
+      margin-top: 14px !important;
+      font-size: 12px !important;
+      color: var(--muted);
+    }
+    .drop-error {
+      margin-top: 16px;
+      color: #c0392b;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .progress-bar {
+      margin-top: 20px;
+      height: 4px;
+      background: var(--border);
+      border-radius: 100px;
+      overflow: hidden;
+      display: none;
+    }
+    .progress-fill {
+      height: 100%;
+      background: var(--deep-green);
+      border-radius: 100px;
+      transition: width .3s;
+    }
+
+    /* ── Dashboard shell ────────────────────────────────────────── */
+    #dashboard { display: none; }
+
+    /* ── Header ─────────────────────────────────────────────────── */
     .site-header {
       background: var(--white);
       border-bottom: 1px solid var(--border);
@@ -42,7 +152,7 @@
     .header-inner {
       max-width: 1120px;
       margin: 0 auto;
-      padding: 20px 28px;
+      padding: 18px 28px;
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -50,760 +160,741 @@
       flex-wrap: wrap;
     }
     .header-brand { display: flex; align-items: center; gap: 18px; }
-    .header-brand img {
-      height: 48px;
-      width: auto;
-      display: block;
-    }
+    .header-brand img { height: 44px; width: auto; }
     .header-brand-fallback {
       display: none;
-      font-size: 20px;
+      font-size: 18px;
       font-weight: 800;
       letter-spacing: -.5px;
       line-height: 1.1;
     }
     .header-brand-fallback span {
       display: block;
-      font-size: 11px;
-      font-weight: 600;
+      font-size: 10px;
+      font-weight: 700;
       letter-spacing: .12em;
       text-transform: uppercase;
       color: var(--deep-green);
     }
+    .header-meta-col {}
     .header-subtitle {
-      font-size: 12px;
-      font-weight: 600;
-      letter-spacing: .07em;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: .08em;
       text-transform: uppercase;
       color: var(--muted);
-      margin-bottom: 3px;
+      margin-bottom: 2px;
     }
-    .header-week {
-      font-size: 15px;
-      color: var(--muted);
-    }
-
+    .header-week { font-size: 14px; color: var(--muted); }
+    .header-right { display: flex; align-items: center; gap: 24px; }
     .header-kpi { text-align: right; }
     .kpi-number {
-      font-size: 48px;
+      font-size: 44px;
       font-weight: 800;
       letter-spacing: -2px;
       line-height: 1;
-      color: var(--ink);
     }
     .kpi-delta {
       display: inline-flex;
       align-items: center;
       gap: 5px;
-      margin-top: 8px;
-      padding: 5px 13px;
+      margin-top: 7px;
+      padding: 4px 12px;
       border-radius: 100px;
       font-size: 13px;
       font-weight: 700;
       background: var(--deep-green);
       color: var(--white);
     }
-    .kpi-delta.down { background: #C0392B; }
+    .kpi-delta.down { background: #c0392b; }
     .kpi-delta.flat { background: var(--muted); }
-    .kpi-label {
+    .kpi-label { font-size: 11px; color: var(--muted); margin-top: 4px; }
+
+    /* Update button in header */
+    .update-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 100px;
+      padding: 8px 16px;
       font-size: 12px;
+      font-weight: 700;
       color: var(--muted);
-      margin-top: 5px;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
     }
+    .update-btn:hover { border-color: var(--deep-green); color: var(--deep-green); }
 
-    /* ── Layout ───────────────────────────────────────────────── */
-    .container {
-      max-width: 1120px;
-      margin: 0 auto;
-      padding: 36px 28px 60px;
-    }
+    /* ── Layout ─────────────────────────────────────────────────── */
+    .container { max-width: 1120px; margin: 0 auto; padding: 32px 28px 60px; }
     .section { margin-bottom: 28px; }
-
     .card {
-      background: var(--card);
+      background: var(--white);
       border-radius: var(--radius);
       box-shadow: var(--shadow);
       padding: 28px 32px;
     }
-
     .section-eyebrow {
-      font-size: 10px;
-      font-weight: 700;
-      letter-spacing: .1em;
-      text-transform: uppercase;
-      color: var(--muted);
-      margin-bottom: 6px;
+      font-size: 10px; font-weight: 700; letter-spacing: .1em;
+      text-transform: uppercase; color: var(--muted); margin-bottom: 6px;
     }
-    .section-heading {
-      font-size: 20px;
-      font-weight: 700;
-      margin-bottom: 3px;
-    }
-    .section-sub {
-      font-size: 14px;
-      color: var(--muted);
-      margin-bottom: 24px;
-    }
-
-    /* ── Campaign pill ─────────────────────────────────────────── */
-    .campaign-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 7px;
-      padding: 5px 13px;
-      background: #E8F4F0;
-      color: var(--deep-green);
-      border-radius: 100px;
-      font-size: 12px;
-      font-weight: 700;
-      margin-bottom: 20px;
-    }
-    .campaign-pill::before {
-      content: "";
-      width: 7px; height: 7px;
-      background: var(--deep-green);
-      border-radius: 50%;
-      flex-shrink: 0;
-    }
-
-    /* ── Chart wrappers ────────────────────────────────────────── */
+    .section-heading { font-size: 20px; font-weight: 700; margin-bottom: 3px; }
+    .section-sub { font-size: 14px; color: var(--muted); margin-bottom: 24px; }
     .chart-box { position: relative; }
 
-    /* ── Two-up grid ───────────────────────────────────────────── */
-    .grid-2 {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 24px;
-    }
-
-    /* ── Posts ─────────────────────────────────────────────────── */
-    .posts-row {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 20px;
-    }
+    /* ── Posts ──────────────────────────────────────────────────── */
+    .posts-row { display: grid; grid-template-columns: repeat(3,1fr); gap: 20px; }
     .post-card {
-      background: var(--card);
-      border-radius: var(--radius);
-      box-shadow: var(--shadow);
-      padding: 22px 22px 18px;
+      background: var(--white); border-radius: var(--radius);
+      box-shadow: var(--shadow); padding: 22px 22px 18px;
       border-top: 4px solid var(--deep-green);
-      display: flex;
-      flex-direction: column;
+      display: flex; flex-direction: column;
     }
-    .post-date {
-      font-size: 11px;
-      color: var(--muted);
-      margin-bottom: 8px;
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: .05em;
-    }
-    .post-title {
-      font-size: 14px;
-      font-weight: 600;
-      line-height: 1.45;
-      margin-bottom: 16px;
-      flex: 1;
-      display: -webkit-box;
-      -webkit-line-clamp: 4;
-      -webkit-box-orient: vertical;
-      overflow: hidden;
-    }
-    .post-metrics {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 10px 12px;
-    }
-    .metric-val {
-      font-size: 20px;
-      font-weight: 800;
-      color: var(--deep-green);
-      line-height: 1;
-    }
-    .metric-lbl {
-      font-size: 10px;
-      font-weight: 600;
-      letter-spacing: .06em;
-      text-transform: uppercase;
-      color: var(--muted);
-      margin-top: 2px;
-    }
-    .post-link {
-      display: inline-block;
-      margin-top: 18px;
-      font-size: 12px;
-      font-weight: 700;
-      color: var(--deep-green);
-      text-decoration: none;
-    }
+    .post-date { font-size: 11px; color: var(--muted); margin-bottom: 8px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; }
+    .post-title { font-size: 14px; font-weight: 600; line-height: 1.45; margin-bottom: 16px; flex: 1; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+    .post-metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; }
+    .metric-val { font-size: 20px; font-weight: 800; color: var(--deep-green); line-height: 1; }
+    .metric-lbl { font-size: 10px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-top: 2px; }
+    .post-link { display: inline-block; margin-top: 18px; font-size: 12px; font-weight: 700; color: var(--deep-green); text-decoration: none; }
     .post-link:hover { text-decoration: underline; }
 
-    /* ── Demographics ──────────────────────────────────────────────── */
-    .demo-grid {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 20px;
-    }
-    .demo-card {
-      background: var(--card);
-      border-radius: var(--radius);
-      box-shadow: var(--shadow);
-      padding: 22px 24px;
-    }
-    .demo-title {
-      font-size: 12px;
-      font-weight: 700;
-      letter-spacing: .08em;
-      text-transform: uppercase;
-      color: var(--muted);
-      margin-bottom: 16px;
-    }
-    .demo-bar-row {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      margin-bottom: 9px;
-    }
-    .demo-bar-label {
-      font-size: 12px;
-      color: var(--ink);
-      flex: 0 0 110px;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    .demo-bar-track {
-      flex: 1;
-      height: 8px;
-      background: var(--border);
-      border-radius: 100px;
-      overflow: hidden;
-    }
-    .demo-bar-fill {
-      height: 100%;
-      border-radius: 100px;
-      background: var(--deep-green);
-    }
-    .demo-bar-val {
-      font-size: 12px;
-      font-weight: 700;
-      color: var(--deep-green);
-      flex: 0 0 32px;
-      text-align: right;
-    }
+    /* ── Demographics ───────────────────────────────────────────── */
+    .demo-grid { display: grid; grid-template-columns: repeat(3,1fr); gap: 20px; }
+    .demo-card { background: var(--white); border-radius: var(--radius); box-shadow: var(--shadow); padding: 22px 24px; }
+    .demo-title { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: 16px; }
+    .demo-bar-row { display: flex; align-items: center; gap: 10px; margin-bottom: 9px; }
+    .demo-bar-label { font-size: 12px; color: var(--ink); flex: 0 0 110px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .demo-bar-track { flex: 1; height: 8px; background: var(--border); border-radius: 100px; overflow: hidden; }
+    .demo-bar-fill { height: 100%; border-radius: 100px; background: var(--deep-green); }
+    .demo-bar-val { font-size: 12px; font-weight: 700; color: var(--deep-green); flex: 0 0 32px; text-align: right; }
 
     /* ── Competitor ─────────────────────────────────────────────── */
-    .competitor-img {
-      width: 100%;
-      border-radius: var(--radius-sm);
-      border: 1px solid var(--border);
-      display: block;
-    }
-
-    /* ── Empty / no-data ─────────────────────────────────────────── */
-    .empty {
-      text-align: center;
-      padding: 56px 24px;
-      color: var(--muted);
-    }
-    .empty code {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 4px;
-      padding: 2px 6px;
-      font-size: 13px;
-      color: var(--ink);
-    }
+    .competitor-img { width: 100%; border-radius: 8px; border: 1px solid var(--border); display: block; }
 
     /* ── Footer ─────────────────────────────────────────────────── */
     .site-footer {
-      background: var(--ink);
-      color: rgba(255,255,255,.45);
-      text-align: center;
-      padding: 28px 24px;
-      font-size: 12px;
-      line-height: 2;
+      background: var(--ink); color: rgba(255,255,255,.45);
+      text-align: center; padding: 28px 24px;
+      font-size: 12px; line-height: 2;
     }
     .site-footer strong { color: rgba(255,255,255,.8); }
-
-    /* ── Loading ────────────────────────────────────────────────── */
-    .loading {
-      text-align: center;
-      padding: 80px 24px;
-      color: var(--muted);
-      font-size: 15px;
+    .snapshot-btn {
+      display: inline-flex; align-items: center; gap: 7px;
+      margin-top: 14px;
+      background: rgba(255,255,255,.1);
+      border: 1px solid rgba(255,255,255,.2);
+      border-radius: 100px;
+      padding: 9px 20px;
+      color: rgba(255,255,255,.8);
+      font-size: 13px; font-weight: 700;
+      cursor: pointer;
     }
-    .spin {
-      width: 36px; height: 36px;
-      border: 3px solid var(--border);
-      border-top-color: var(--deep-green);
-      border-radius: 50%;
-      animation: spin .75s linear infinite;
-      margin: 0 auto 18px;
-    }
-    @keyframes spin { to { transform: rotate(360deg); } }
+    .snapshot-btn:hover { background: rgba(255,255,255,.18); }
 
     /* ── Responsive ─────────────────────────────────────────────── */
     @media (max-width: 800px) {
-      .header-inner   { flex-direction: column; align-items: flex-start; }
-      .header-kpi     { text-align: left; }
-      .kpi-number     { font-size: 36px; }
-      .grid-2,
-      .posts-row,
-      .demo-grid      { grid-template-columns: 1fr; }
-      .card           { padding: 20px; }
-      .container      { padding: 24px 16px 48px; }
-    }
-    @media (max-width: 480px) {
-      .header-inner { padding: 16px; }
-      .kpi-number   { font-size: 30px; }
+      .header-inner { flex-direction: column; align-items: flex-start; }
+      .header-right  { flex-direction: column; align-items: flex-start; gap: 12px; }
+      .header-kpi    { text-align: left; }
+      .kpi-number    { font-size: 36px; }
+      .posts-row, .demo-grid { grid-template-columns: 1fr; }
+      .card          { padding: 20px; }
+      .container     { padding: 20px 16px 48px; }
+      .drop-box      { padding: 36px 24px; }
     }
   </style>
 </head>
 <body>
 
-<!-- ════════════════════════════════════════════════════════ HEADER -->
-<header class="site-header">
-  <div class="header-inner">
-    <div class="header-brand">
-      <img
-        src="data/assets/logo.png"
-        alt="Autobahn Consultants"
-        onerror="this.style.display='none'; document.getElementById('logo-fallback').style.display='block';"
-      >
-      <div id="logo-fallback" class="header-brand-fallback">
-        AUTOBAHN<span>Consultants</span>
+<!-- ══════════════════════════════ DROP SCREEN -->
+<div id="drop-screen" class="drop-screen">
+  <img class="drop-logo" src="data/assets/logo.png" alt="Autobahn Consultants"
+    onerror="this.style.display='none'">
+  <div class="drop-box" id="drop-box">
+    <div class="drop-icon">📊</div>
+    <h2>Set up your dashboard</h2>
+    <p>Drop your three LinkedIn export files below — the dashboard builds itself instantly, right in your browser.</p>
+    <div class="drop-files">
+      <div class="drop-file-row" id="fr-followers">
+        <div class="drop-file-dot"></div>followers.xls — new followers &amp; audience breakdown
       </div>
-      <div>
-        <div class="header-subtitle">LinkedIn Dashboard</div>
-        <div class="header-week" id="hdr-week">Loading…</div>
+      <div class="drop-file-row" id="fr-visitors">
+        <div class="drop-file-dot"></div>visitors.xls — page views &amp; unique visitors
+      </div>
+      <div class="drop-file-row" id="fr-content">
+        <div class="drop-file-dot"></div>content.xls — posts &amp; engagement
       </div>
     </div>
-
-    <div class="header-kpi">
-      <div class="kpi-number" id="hdr-total">—</div>
-      <div><span class="kpi-delta" id="hdr-delta">—</span></div>
-      <div class="kpi-label" id="hdr-kpi-label">Total LinkedIn Followers</div>
+    <button class="drop-btn" id="drop-btn" onclick="document.getElementById('file-input').click()">
+      ＋ Choose files (or drag them here)
+    </button>
+    <input type="file" id="file-input" multiple accept=".xls,.xlsx" style="display:none">
+    <p class="drop-hint">Files stay on your computer — nothing is uploaded anywhere.</p>
+    <div class="drop-error" id="drop-error"></div>
+    <div class="progress-bar" id="progress-bar">
+      <div class="progress-fill" id="progress-fill" style="width:0%"></div>
     </div>
   </div>
-</header>
+</div>
 
-<!-- ════════════════════════════════════════════════════════ MAIN -->
-<main class="container" id="main">
-  <div class="loading">
-    <div class="spin"></div>
-    Loading dashboard data…
-  </div>
-</main>
+<!-- ══════════════════════════════ DASHBOARD -->
+<div id="dashboard">
 
-<!-- ════════════════════════════════════════════════════════ FOOTER -->
-<footer class="site-footer" id="footer" style="display:none">
-  <strong id="ftr-updated"></strong> &nbsp;·&nbsp; Next refresh Friday <span id="ftr-next"></span>
-  <br>
-  Data sourced from LinkedIn Page Analytics &nbsp;(Super Admin › Analytics › Export)
-</footer>
+  <header class="site-header">
+    <div class="header-inner">
+      <div class="header-brand">
+        <img src="data/assets/logo.png" alt="Autobahn Consultants"
+          onerror="this.style.display='none'; document.getElementById('logo-fb').style.display='block'">
+        <div id="logo-fb" class="header-brand-fallback">AUTOBAHN<span>Consultants</span></div>
+        <div class="header-meta-col">
+          <div class="header-subtitle">LinkedIn Dashboard</div>
+          <div class="header-week" id="hdr-week"></div>
+        </div>
+      </div>
+      <div class="header-right">
+        <button class="update-btn" onclick="showDropScreen()">↑ Update data</button>
+        <div class="header-kpi">
+          <div class="kpi-number" id="hdr-total">—</div>
+          <div><span class="kpi-delta" id="hdr-delta">—</span></div>
+          <div class="kpi-label" id="hdr-kpi-label">Total followers gained</div>
+        </div>
+      </div>
+    </div>
+  </header>
 
-<!-- ════════════════════════════════════════════════════════ SCRIPT -->
+  <main class="container" id="main"></main>
+
+  <footer class="site-footer">
+    <strong id="ftr-updated"></strong> &nbsp;·&nbsp; Next refresh Friday <span id="ftr-next"></span>
+    <br>Data sourced from LinkedIn Page Analytics (Super Admin › Analytics › Export)
+    <br><button class="snapshot-btn" onclick="downloadSnapshot()">⬇ Download shareable page</button>
+  </footer>
+
+</div><!-- /dashboard -->
+
 <script>
 "use strict";
 
-// ─── Brand palette ──────────────────────────────────────────────────────────
-const C = {
-  deepGreen:   "#0E715C",
-  brightGreen: "#149338",
-  ink:         "#0B0B0B",
-  yellow:      "#F5E400",
-  muted:       "#5C6D65",
-  gridLine:    "rgba(0,0,0,.05)",
-};
+// ── Brand palette ──────────────────────────────────────────────────────────
+const C = { deepGreen:"#0E715C", brightGreen:"#149338", yellow:"#F5E400", muted:"#5C6D65", gridLine:"rgba(0,0,0,.05)" };
 
-// ─── Utilities ───────────────────────────────────────────────────────────────
+// ── Utilities ──────────────────────────────────────────────────────────────
 const $ = id => document.getElementById(id);
-
-function fmt(n) {
-  if (n == null || n === "") return "—";
-  return Number(n).toLocaleString("en-US");
-}
+const fmt = n => (n == null || n === "") ? "—" : Number(n).toLocaleString("en-US");
 
 function shortDate(iso) {
   if (!iso) return "";
-  const [y, m, d] = iso.split("-").map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  const [y,m,d] = iso.split("-").map(Number);
+  return new Date(y,m-1,d).toLocaleDateString("en-US",{month:"short",day:"numeric"});
+}
+function rollingAvg(arr, w) {
+  return arr.map((_,i) => {
+    const sl = arr.slice(Math.max(0,i-w+1),i+1);
+    return Math.round(sl.reduce((a,b)=>a+b,0)/sl.length);
+  });
+}
+function weekMonday(dtStr) {
+  const [y,m,d] = dtStr.split("-").map(Number);
+  const dt = new Date(y,m-1,d);
+  dt.setDate(dt.getDate() - dt.getDay() + (dt.getDay()===0 ? -6 : 1));
+  return dt.toISOString().slice(0,10);
+}
+function parseDateStr(v) {
+  if (!v) return null;
+  v = String(v).trim();
+  // MM/DD/YYYY
+  let m = v.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (m) return `${m[3]}-${m[1].padStart(2,"0")}-${m[2].padStart(2,"0")}`;
+  // YYYY-MM-DD
+  if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return v;
+  return null;
+}
+function toInt(v) {
+  if (v == null || v === "" || v === "--") return 0;
+  return parseInt(String(v).replace(/,/g,""),10) || 0;
 }
 
-function rollingAvg(arr, win) {
-  return arr.map((_, i) => {
-    const sl = arr.slice(Math.max(0, i - win + 1), i + 1);
-    return Math.round(sl.reduce((a, b) => a + b, 0) / sl.length);
+// ── XLS Parsing ─────────────────────────────────────────────────────────────
+function detectType(wb) {
+  const s = new Set(wb.SheetNames);
+  if (s.has("New followers"))  return "followers";
+  if (s.has("Visitor metrics")) return "visitors";
+  if (s.has("All posts"))       return "content";
+  return "unknown";
+}
+
+function sheetToRows(wb, sheetName, headerRow=0) {
+  const sh = wb.Sheets[sheetName];
+  if (!sh) return [];
+  const arr = XLSX.utils.sheet_to_json(sh, {header:1,defval:""});
+  if (arr.length <= headerRow) return [];
+  const headers = arr[headerRow].map(h => String(h).trim());
+  return arr.slice(headerRow+1).map(row => {
+    const obj = {};
+    headers.forEach((h,i) => obj[h] = row[i] ?? "");
+    return obj;
   });
 }
 
-function pctStr(a, b) {
-  if (!b) return null;
-  const p = Math.round(((a - b) / b) * 100);
-  return p > 0 ? `+${p}%` : `${p}%`;
+function findCol(rows, ...signals) {
+  if (!rows.length) return null;
+  const keys = Object.keys(rows[0]);
+  for (const sig of signals) {
+    const found = keys.find(k => k.toLowerCase().includes(sig.toLowerCase()));
+    if (found) return found;
+  }
+  return null;
 }
 
-// ─── Chart.js defaults ───────────────────────────────────────────────────────
-Chart.defaults.font.family = "inherit";
-Chart.defaults.color       = C.muted;
+function parseFollowers(wb) {
+  const rows = sheetToRows(wb, "New followers", 0);
+  const dateC  = findCol(rows, "Date");
+  const totalC = findCol(rows, "Total followers");
+  const orgC   = findCol(rows, "Organic followers");
+  const useC   = totalC || orgC;
 
-// ─── Header ──────────────────────────────────────────────────────────────────
-function fillHeader(d) {
-  $("hdr-week").textContent  = "Week of " + d.date_range;
-  $("hdr-total").textContent = fmt(d.summary.total_followers);
-
-  const delta = d.summary.this_week_new;
-  const el    = $("hdr-delta");
-  el.textContent = (delta > 0 ? "+" : "") + fmt(delta) + " this week";
-  if (delta < 0) el.classList.add("down");
-  else if (delta === 0) el.classList.add("flat");
-
-  if (d.tracking_start) {
-    $("hdr-kpi-label").textContent =
-      "Followers gained since " + shortDate(d.tracking_start);
+  const daily = [];
+  for (const r of rows) {
+    const ds = parseDateStr(r[dateC]);
+    if (!ds) continue;
+    daily.push({ date: ds, new_followers: toInt(r[useC]) });
   }
 
+  // Demographics
+  const demos = {};
+  const demoSheets = ["Seniority","Industry","Job function","Company size","Location"];
+  for (const sn of demoSheets) {
+    const drows = sheetToRows(wb, sn, 0);
+    if (!drows.length) continue;
+    const labelC = Object.keys(drows[0])[0];
+    const valC   = Object.keys(drows[0])[1];
+    if (!labelC || !valC) continue;
+    const items = drows
+      .map(r => ({ label: String(r[labelC]), value: toInt(r[valC]) }))
+      .filter(x => x.value > 0)
+      .sort((a,b) => b.value - a.value)
+      .slice(0,10);
+    if (items.length) demos[sn] = items;
+  }
+  return { daily, demos };
+}
+
+function parseVisitors(wb) {
+  const rows = sheetToRows(wb, "Visitor metrics", 0);
+  const dateC   = findCol(rows, "Date");
+  const viewsC  = findCol(rows, "Total page views (total)", "Total page views");
+  const uniqueC = findCol(rows, "Total unique visitors (total)", "unique visitor");
+  if (!dateC) return [];
+  return rows.map(r => {
+    const ds = parseDateStr(r[dateC]);
+    if (!ds) return null;
+    return { date: ds, page_views: toInt(r[viewsC]), unique_visitors: toInt(r[uniqueC]) };
+  }).filter(Boolean);
+}
+
+function parseContent(wb) {
+  // Row 0 = title, Row 1 = headers
+  const rows = sheetToRows(wb, "All posts", 1);
+  const titleC   = findCol(rows, "Post title","Title");
+  const linkC    = findCol(rows, "Post link","Permalink","URL");
+  const dateC    = findCol(rows, "Created date","Date");
+  const impC     = findCol(rows, "Impressions");
+  const clickC   = findCol(rows, "Clicks");
+  const likeC    = findCol(rows, "Likes","Reactions");
+  const commentC = findCol(rows, "Comments");
+  const repostC  = findCol(rows, "Reposts");
+  const authorC  = findCol(rows, "Posted by","Author");
+
+  return rows.map(r => {
+    const imps = toInt(r[impC]);
+    if (!imps) return null;
+    const ds = parseDateStr(r[dateC]);
+    return {
+      date:        ds || "",
+      title:       String(r[titleC]||"").replace(/\s+/g," ").trim().slice(0,160),
+      url:         String(r[linkC]||""),
+      author:      String(r[authorC]||""),
+      impressions: imps,
+      clicks:      toInt(r[clickC]),
+      reactions:   toInt(r[likeC]),
+      comments:    toInt(r[commentC]),
+      reposts:     toInt(r[repostC]),
+    };
+  }).filter(Boolean).sort((a,b) => (b.date > a.date ? 1 : -1));
+}
+
+// ── Aggregation ───────────────────────────────────────────────────────────
+function toWeekly(daily, fields) {
+  const map = {};
+  for (const r of daily) {
+    const wk = weekMonday(r.date);
+    if (!map[wk]) { map[wk] = { week: wk }; fields.forEach(f => map[wk][f]=0); }
+    fields.forEach(f => map[wk][f] += (r[f]||0));
+  }
+  return Object.values(map).sort((a,b) => a.week > b.week ? 1 : -1);
+}
+
+function addCumulative(weekly) {
+  let sum = 0;
+  weekly.forEach(w => { sum += w.new_followers||0; w.total_followers = sum; });
+}
+
+// ── Assemble data object ──────────────────────────────────────────────────
+function buildData(followerResult, visitorDaily, posts) {
+  const { daily: followerDaily, demos } = followerResult;
+  const weeklyFollowers = toWeekly(followerDaily, ["new_followers"]);
+  addCumulative(weeklyFollowers);
+  const weeklyVisitors  = toWeekly(visitorDaily,  ["page_views","unique_visitors"]);
+
+  const latestDate    = followerDaily.length ? followerDaily[followerDaily.length-1].date : new Date().toISOString().slice(0,10);
+  const trackingStart = followerDaily.length ? followerDaily[0].date : "";
+  const twoWeeksAgo   = (() => { const d=new Date(latestDate); d.setDate(d.getDate()-14); return d.toISOString().slice(0,10); })();
+
+  let topPosts = posts.filter(p=>p.date>=twoWeeksAgo).sort((a,b)=>b.impressions-a.impressions).slice(0,3);
+  if (!topPosts.length) topPosts = [...posts].sort((a,b)=>b.impressions-a.impressions).slice(0,3);
+
+  const total    = weeklyFollowers.length ? weeklyFollowers[weeklyFollowers.length-1].total_followers : 0;
+  const thisNew  = weeklyFollowers.length ? weeklyFollowers[weeklyFollowers.length-1].new_followers   : 0;
+  const lastNew  = weeklyFollowers.length>1 ? weeklyFollowers[weeklyFollowers.length-2].new_followers : 0;
+
+  let dateRange = latestDate;
+  if (weeklyFollowers.length) {
+    const [y,m,d] = weeklyFollowers[weeklyFollowers.length-1].week.split("-").map(Number);
+    const ws = new Date(y,m-1,d);
+    const we = new Date(y,m-1,d+6);
+    dateRange = ws.toLocaleDateString("en-US",{month:"short",day:"numeric"}) + "–" +
+                we.toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"});
+  }
+
+  const today = new Date();
+  const gap   = ((4 - today.getDay()) + 7) % 7 || 7;
+  const nf    = new Date(today); nf.setDate(today.getDate()+gap);
+  const nextFriday = nf.toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"});
+
+  return {
+    generated_at:    today.toLocaleDateString("en-US",{month:"long",day:"numeric",year:"numeric"}) + " at " + today.toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"}),
+    date_range:      dateRange,
+    next_refresh:    nextFriday,
+    tracking_start:  trackingStart,
+    latest_date:     latestDate,
+    campaign_launch_date: "",
+    summary: { total_followers:total, this_week_new:thisNew, last_week_new:lastNew, delta_vs_last_week:thisNew-lastNew },
+    weekly_followers: weeklyFollowers,
+    weekly_visitors:  weeklyVisitors,
+    top_posts:        topPosts,
+    demographics:     demos,
+    competitor_image: null,
+  };
+}
+
+// ── Drop zone ─────────────────────────────────────────────────────────────
+let loadedFiles  = { followers: null, visitors: null, content: null };
+let pendingBuild = false;
+
+function showDropScreen() {
+  $("drop-screen").style.display = "flex";
+  $("dashboard").style.display   = "none";
+  loadedFiles = { followers: null, visitors: null, content: null };
+  updateDropUI();
+}
+
+function updateDropUI() {
+  const types = ["followers","visitors","content"];
+  const ready = types.filter(t => loadedFiles[t]);
+  types.forEach(t => {
+    $(`fr-${t}`).classList.toggle("ready", !!loadedFiles[t]);
+  });
+  const btn = $("drop-btn");
+  if (ready.length === 3) {
+    btn.textContent = "▶ Build dashboard";
+    btn.classList.add("ready");
+    btn.onclick = buildFromLoaded;
+  } else {
+    btn.textContent = `＋ Choose files (${ready.length}/3 loaded)`;
+    btn.classList.remove("ready");
+    btn.onclick = () => $("file-input").click();
+  }
+}
+
+async function handleFiles(files) {
+  $("drop-error").textContent = "";
+  $("progress-bar").style.display = "block";
+  $("progress-fill").style.width = "10%";
+
+  let i = 0;
+  for (const file of files) {
+    const buf = await file.arrayBuffer();
+    const wb  = XLSX.read(buf, {type:"array"});
+    const t   = detectType(wb);
+    if (t === "unknown") {
+      $("drop-error").textContent = `Couldn't identify "${file.name}" — make sure it's a LinkedIn export.`;
+    } else {
+      loadedFiles[t] = wb;
+    }
+    i++;
+    $("progress-fill").style.width = `${10 + (i/files.length)*60}%`;
+  }
+  updateDropUI();
+  $("progress-fill").style.width = "70%";
+  if (loadedFiles.followers && loadedFiles.visitors && loadedFiles.content) {
+    buildFromLoaded();
+  }
+}
+
+async function buildFromLoaded() {
+  if (pendingBuild) return;
+  pendingBuild = true;
+  $("progress-fill").style.width = "85%";
+  try {
+    const followerResult = parseFollowers(loadedFiles.followers);
+    const visitorDaily   = parseVisitors(loadedFiles.visitors);
+    const posts          = parseContent(loadedFiles.content);
+    const data           = buildData(followerResult, visitorDaily, posts);
+    $("progress-fill").style.width = "100%";
+    localStorage.setItem("autobahn_dashboard", JSON.stringify(data));
+    window.DASHBOARD_DATA = data;
+    setTimeout(() => renderDashboard(data), 200);
+  } catch(e) {
+    $("drop-error").textContent = "Error processing files: " + e.message;
+    $("progress-bar").style.display = "none";
+    pendingBuild = false;
+  }
+}
+
+// File input + drag events
+$("file-input").addEventListener("change", e => handleFiles([...e.target.files]));
+
+const box = $("drop-box");
+$("drop-screen").addEventListener("dragover", e => { e.preventDefault(); box.classList.add("drag-over"); });
+$("drop-screen").addEventListener("dragleave",e => { if (!$("drop-screen").contains(e.relatedTarget)) box.classList.remove("drag-over"); });
+$("drop-screen").addEventListener("drop", e => {
+  e.preventDefault(); box.classList.remove("drag-over");
+  handleFiles([...e.dataTransfer.files]);
+});
+
+// ── Render dashboard ───────────────────────────────────────────────────────
+function renderDashboard(d) {
+  pendingBuild = false;
+  $("drop-screen").style.display  = "none";
+  $("dashboard").style.display    = "block";
+
+  // Header
+  $("hdr-week").textContent   = "Week of " + d.date_range;
+  $("hdr-total").textContent  = fmt(d.summary.total_followers);
+  const delta = d.summary.this_week_new;
+  const del   = $("hdr-delta");
+  del.textContent = (delta>0?"+":"") + fmt(delta) + " this week";
+  del.className   = "kpi-delta" + (delta<0?" down":(delta===0?" flat":""));
+  if (d.tracking_start) $("hdr-kpi-label").textContent = "Followers gained since " + shortDate(d.tracking_start);
   $("ftr-updated").textContent = "Updated " + d.generated_at;
   $("ftr-next").textContent    = d.next_refresh;
-  $("footer").style.display    = "block";
+
+  // Destroy existing charts
+  Chart.helpers.each(Chart.instances, c => c.destroy());
+
+  // Build main HTML
+  $("main").innerHTML = buildMainHTML(d);
+
+  // Charts
+  Chart.defaults.font.family = "inherit";
+  Chart.defaults.color       = C.muted;
+  renderGrowth(d);
+  renderWeekly(d);
+  renderVisitors(d);
 }
 
-// ─── Caption generator ───────────────────────────────────────────────────────
-function weekCaption(s) {
-  const { this_week_new: tw, last_week_new: lw } = s;
-  if (!tw && !lw)  return "Weekly follower growth";
-  if (!lw)         return fmt(tw) + " new followers this week";
-  const pct = lw ? Math.round(((tw - lw) / lw) * 100) : null;
-  if (pct === null) return fmt(tw) + " new followers this week";
-  if (pct > 0)     return `Up ${pct}% vs. last week — ${fmt(tw)} new followers`;
-  if (pct < 0)     return `Down ${Math.abs(pct)}% vs. last week — ${fmt(tw)} new followers`;
-  return `Steady at ${fmt(tw)} new followers, same as last week`;
-}
-
-// ─── HTML builders ───────────────────────────────────────────────────────────
-function buildDemoCard(title, items, limit) {
-  if (!items || !items.length) return "";
-  const top    = items.slice(0, limit);
-  const maxVal = top[0].value || 1;
-  const bars   = top.map(item => {
-    const pct = Math.round((item.value / maxVal) * 100);
-    return `
-      <div class="demo-bar-row">
-        <div class="demo-bar-label" title="${item.label}">${item.label}</div>
-        <div class="demo-bar-track"><div class="demo-bar-fill" style="width:${pct}%"></div></div>
-        <div class="demo-bar-val">${item.value}</div>
-      </div>`;
-  }).join("");
-  return `<div class="demo-card"><div class="demo-title">${title}</div>${bars}</div>`;
-}
-
-function buildPostCard(p) {
-  return `
-    <div class="post-card">
-      ${p.date ? `<div class="post-date">${shortDate(p.date)}</div>` : ""}
-      <div class="post-title">${p.title || "LinkedIn Post"}</div>
-      <div class="post-metrics">
-        <div><div class="metric-val">${fmt(p.impressions)}</div><div class="metric-lbl">Impressions</div></div>
-        <div><div class="metric-val">${fmt(p.reactions)}</div><div class="metric-lbl">Reactions</div></div>
-        <div><div class="metric-val">${fmt(p.comments)}</div><div class="metric-lbl">Comments</div></div>
-        <div><div class="metric-val">${fmt(p.clicks)}</div><div class="metric-lbl">Clicks</div></div>
-      </div>
-      ${p.url ? `<a class="post-link" href="${p.url}" target="_blank" rel="noopener noreferrer">View on LinkedIn →</a>` : ""}
-    </div>`;
-}
-
-function buildMain(d) {
-  const hasPosts        = d.top_posts        && d.top_posts.length;
-  const hasVisitors     = d.weekly_visitors  && d.weekly_visitors.length;
-  const hasFollowers    = d.weekly_followers && d.weekly_followers.length;
-  const hasCompetitor   = d.competitor_image;
-  const hasDemographics = d.demographics    && Object.keys(d.demographics).length;
-
-  const campaignPill = d.campaign_launch_date
-    ? `<div class="campaign-pill">Follow Us campaign · launched ${shortDate(d.campaign_launch_date)}</div>`
-    : "";
+// ── HTML builders ──────────────────────────────────────────────────────────
+function buildMainHTML(d) {
+  const hasPosts      = d.top_posts?.length;
+  const hasVisitors   = d.weekly_visitors?.length;
+  const hasFollowers  = d.weekly_followers?.length;
+  const hasDemo       = d.demographics && Object.keys(d.demographics).length;
+  const hasCompetitor = d.competitor_image;
+  const pct = d.summary.last_week_new
+    ? Math.round(((d.summary.this_week_new-d.summary.last_week_new)/d.summary.last_week_new)*100)
+    : null;
+  const caption = pct===null ? `${fmt(d.summary.this_week_new)} new followers this week`
+    : pct>0 ? `Up ${pct}% vs. last week — ${fmt(d.summary.this_week_new)} new followers`
+    : pct<0 ? `Down ${Math.abs(pct)}% vs. last week — ${fmt(d.summary.this_week_new)} new followers`
+    : `Steady at ${fmt(d.summary.this_week_new)} new followers`;
 
   return `
-  <!-- Growth chart -->
-  <section class="section">
-    <div class="card">
-      <div class="section-eyebrow">Follower Growth</div>
-      <div class="section-heading">Cumulative Followers</div>
-      <div class="section-sub">Weekly view — cumulative total over time</div>
-      ${campaignPill}
-      <div class="chart-box" style="height:340px">
-        ${hasFollowers
-          ? `<canvas id="chart-growth"></canvas>`
-          : `<div class="empty">No follower data yet.<br>Drop a LinkedIn follower export CSV into <code>/data</code> and run <code>python build.py</code>.</div>`}
-      </div>
-    </div>
-  </section>
+  <section class="section"><div class="card">
+    <div class="section-eyebrow">Follower Growth</div>
+    <div class="section-heading">Cumulative Followers</div>
+    <div class="section-sub">Weekly view — cumulative total since tracking began</div>
+    <div class="chart-box" style="height:320px">${hasFollowers?'<canvas id="cGrowth"></canvas>':'<p style="text-align:center;padding:60px;color:var(--muted)">No follower data</p>'}</div>
+  </div></section>
 
-  <!-- Week-over-week -->
-  <section class="section">
-    <div class="card">
-      <div class="section-eyebrow">Week-over-Week</div>
-      <div class="section-heading">New Followers per Week</div>
-      <div class="section-sub" id="wow-caption">${weekCaption(d.summary)}</div>
-      <div class="chart-box" style="height:280px">
-        ${hasFollowers
-          ? `<canvas id="chart-weekly"></canvas>`
-          : `<div class="empty">No data yet.</div>`}
-      </div>
-    </div>
-  </section>
+  <section class="section"><div class="card">
+    <div class="section-eyebrow">Week-over-Week</div>
+    <div class="section-heading">New Followers per Week</div>
+    <div class="section-sub">${caption}</div>
+    <div class="chart-box" style="height:260px">${hasFollowers?'<canvas id="cWeekly"></canvas>':''}</div>
+  </div></section>
 
-  <!-- Top posts -->
-  ${hasPosts ? `
+  ${hasPosts?`
   <section class="section">
     <div class="section-eyebrow" style="margin-bottom:14px">Content Performance</div>
     <div class="section-heading" style="margin-bottom:20px">Top Posts This Week</div>
-    <div class="posts-row">
-      ${d.top_posts.map(buildPostCard).join("")}
-    </div>
-  </section>` : ""}
+    <div class="posts-row">${d.top_posts.map(postCard).join("")}</div>
+  </section>`:""}
 
-  <!-- Visitor activity -->
-  ${hasVisitors ? `
-  <section class="section">
-    <div class="card">
-      <div class="section-eyebrow">Page Activity</div>
-      <div class="section-heading">Weekly Page Visits</div>
-      <div class="section-sub">Page views and unique visitors per week</div>
-      <div class="chart-box" style="height:260px">
-        <canvas id="chart-visitors"></canvas>
-      </div>
-    </div>
-  </section>` : ""}
+  ${hasVisitors?`
+  <section class="section"><div class="card">
+    <div class="section-eyebrow">Page Activity</div>
+    <div class="section-heading">Weekly Page Visits</div>
+    <div class="section-sub">Page views and unique visitors per week</div>
+    <div class="chart-box" style="height:240px"><canvas id="cVisitors"></canvas></div>
+  </div></section>`:""}
 
-  <!-- Demographics -->
-  ${hasDemographics ? `
+  ${hasDemo?`
   <section class="section">
     <div class="section-eyebrow" style="margin-bottom:14px">Audience Breakdown</div>
     <div class="section-heading" style="margin-bottom:20px">Who's Following Us</div>
     <div class="demo-grid">
-      ${buildDemoCard("Seniority",     d.demographics["Seniority"],     6)}
-      ${buildDemoCard("Industry",      d.demographics["Industry"],      6)}
-      ${buildDemoCard("Location",      d.demographics["Location"],      6)}
-      ${buildDemoCard("Job Function",  d.demographics["Job function"],  6)}
-      ${buildDemoCard("Company Size",  d.demographics["Company size"],  6)}
+      ${demoCard("Seniority",    d.demographics["Seniority"])}
+      ${demoCard("Industry",     d.demographics["Industry"])}
+      ${demoCard("Location",     d.demographics["Location"])}
+      ${demoCard("Job Function", d.demographics["Job function"])}
+      ${demoCard("Company Size", d.demographics["Company size"])}
     </div>
-  </section>` : ""}
+  </section>`:""}
 
-  <!-- Competitor -->
-  ${hasCompetitor ? `
-  <section class="section">
-    <div class="card">
-      <div class="section-eyebrow">Competitive View</div>
-      <div class="section-heading">Competitor Snapshot</div>
-      <div class="section-sub">Latest screenshot — ${d.latest_date}</div>
-      <img class="competitor-img" src="${d.competitor_image}" alt="Competitor snapshot — ${d.latest_date}">
+  ${hasCompetitor?`
+  <section class="section"><div class="card">
+    <div class="section-eyebrow">Competitive View</div>
+    <div class="section-heading">Competitor Snapshot</div>
+    <div class="section-sub">${d.latest_date}</div>
+    <img class="competitor-img" src="${d.competitor_image}" alt="Competitor snapshot">
+  </div></section>`:""}`;
+}
+
+function postCard(p) {
+  return `<div class="post-card">
+    ${p.date?`<div class="post-date">${shortDate(p.date)}</div>`:""}
+    <div class="post-title">${p.title||"LinkedIn Post"}</div>
+    <div class="post-metrics">
+      <div><div class="metric-val">${fmt(p.impressions)}</div><div class="metric-lbl">Impressions</div></div>
+      <div><div class="metric-val">${fmt(p.reactions)}</div><div class="metric-lbl">Reactions</div></div>
+      <div><div class="metric-val">${fmt(p.comments)}</div><div class="metric-lbl">Comments</div></div>
+      <div><div class="metric-val">${fmt(p.clicks)}</div><div class="metric-lbl">Clicks</div></div>
     </div>
-  </section>` : ""}
-  `;
+    ${p.url?`<a class="post-link" href="${p.url}" target="_blank" rel="noopener">View on LinkedIn →</a>`:""}
+  </div>`;
 }
 
-// ─── Charts ──────────────────────────────────────────────────────────────────
-function chartGrowth(d) {
-  const canvas = $("chart-growth");
-  if (!canvas) return;
+function demoCard(title, items) {
+  if (!items?.length) return "";
+  const max = items[0].value||1;
+  return `<div class="demo-card"><div class="demo-title">${title}</div>` +
+    items.slice(0,6).map(it=>`
+    <div class="demo-bar-row">
+      <div class="demo-bar-label" title="${it.label}">${it.label}</div>
+      <div class="demo-bar-track"><div class="demo-bar-fill" style="width:${Math.round(it.value/max*100)}%"></div></div>
+      <div class="demo-bar-val">${it.value}</div>
+    </div>`).join("") + `</div>`;
+}
 
-  const weeks  = d.weekly_followers;
-  const labels = weeks.map(w => shortDate(w.week));
-  const totals = weeks.map(w => w.total_followers || 0);
-
-  // Campaign annotation — only if plugin registered
-  let annotations = {};
-  if (d.campaign_launch_date) {
-    const idx = weeks.findIndex(w => w.week >= d.campaign_launch_date);
-    if (idx >= 0 && window.Chart && Chart.registry.plugins.get("annotation")) {
-      annotations.campaignLine = {
-        type: "line",
-        xMin: idx, xMax: idx,
-        borderColor: C.yellow,
-        borderWidth: 2,
-        borderDash: [5, 4],
-        label: {
-          content: "Follow Us launch",
-          display: true,
-          position: "start",
-          backgroundColor: C.yellow,
-          color: C.ink,
-          font: { size: 11, weight: "700" },
-          padding: { x: 8, y: 4 },
-          borderRadius: 4,
-        }
-      };
+// ── Charts ────────────────────────────────────────────────────────────────
+function renderGrowth(d) {
+  const cv = $("cGrowth"); if (!cv) return;
+  const wks = d.weekly_followers;
+  new Chart(cv, { type:"line", data:{
+    labels: wks.map(w=>shortDate(w.week)),
+    datasets:[{ label:"Total Followers", data:wks.map(w=>w.total_followers||0),
+      borderColor:C.deepGreen, backgroundColor:"rgba(14,113,92,.10)", fill:true,
+      tension:.38, borderWidth:2.5,
+      pointRadius:wks.length>24?0:4, pointHoverRadius:6, pointBackgroundColor:C.deepGreen }]
+  }, options:{
+    responsive:true, maintainAspectRatio:false,
+    interaction:{mode:"index",intersect:false},
+    plugins:{ legend:{display:false}, tooltip:{callbacks:{label:c=>` ${fmt(c.parsed.y)} followers`}} },
+    scales:{
+      x:{grid:{display:false}, ticks:{maxTicksLimit:12,maxRotation:0}},
+      y:{grid:{color:C.gridLine}, ticks:{callback:fmt}}
     }
-  }
+  }});
+}
 
-  new Chart(canvas, {
-    type: "line",
-    data: {
-      labels,
-      datasets: [{
-        label: "Total Followers",
-        data: totals,
-        borderColor: C.deepGreen,
-        backgroundColor: "rgba(14,113,92,.10)",
-        fill: true,
-        tension: 0.38,
-        borderWidth: 2.5,
-        pointRadius:      weeks.length > 24 ? 0 : 4,
-        pointHoverRadius: 6,
-        pointBackgroundColor: C.deepGreen,
-      }]
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      interaction: { mode: "index", intersect: false },
-      plugins: {
-        legend: { display: false },
-        tooltip: { callbacks: { label: ctx => ` ${fmt(ctx.parsed.y)} followers` } },
-        annotation: { annotations },
-      },
-      scales: {
-        x: { grid: { display: false }, ticks: { maxTicksLimit: 12, maxRotation: 0 } },
-        y: { grid: { color: C.gridLine }, ticks: { callback: fmt } },
-      }
+function renderWeekly(d) {
+  const cv = $("cWeekly"); if (!cv) return;
+  const wks = d.weekly_followers.slice(-12);
+  const newF = wks.map(w=>w.new_followers||0);
+  new Chart(cv, { type:"bar", data:{
+    labels: wks.map(w=>shortDate(w.week)),
+    datasets:[
+      { type:"bar",  label:"New followers", data:newF, backgroundColor:C.brightGreen, borderRadius:5, order:2 },
+      { type:"line", label:"4-week avg", data:rollingAvg(newF,4), borderColor:C.yellow, borderWidth:2.5,
+        backgroundColor:"transparent", pointRadius:0, tension:.35, order:1 }
+    ]
+  }, options:{
+    responsive:true, maintainAspectRatio:false,
+    interaction:{mode:"index",intersect:false},
+    plugins:{ legend:{display:true,position:"top",align:"end",labels:{usePointStyle:true,boxWidth:12,padding:18}},
+      tooltip:{callbacks:{label:c=>` ${c.dataset.label}: ${fmt(c.parsed.y)}`}} },
+    scales:{
+      x:{grid:{display:false}},
+      y:{grid:{color:C.gridLine}, beginAtZero:true, ticks:{callback:fmt}}
     }
-  });
+  }});
 }
 
-function chartWeekly(d) {
-  const canvas = $("chart-weekly");
-  if (!canvas) return;
-
-  const weeks = d.weekly_followers.slice(-12);
-  const labels = weeks.map(w => shortDate(w.week));
-  const newF   = weeks.map(w => w.new_followers || 0);
-  const avg4   = rollingAvg(newF, 4);
-
-  new Chart(canvas, {
-    type: "bar",
-    data: {
-      labels,
-      datasets: [
-        {
-          type: "bar",
-          label: "New followers",
-          data: newF,
-          backgroundColor: C.brightGreen,
-          borderRadius: 5,
-          order: 2,
-        },
-        {
-          type: "line",
-          label: "4-week avg",
-          data: avg4,
-          borderColor: C.yellow,
-          borderWidth: 2.5,
-          backgroundColor: "transparent",
-          pointRadius: 0,
-          tension: 0.35,
-          order: 1,
-        }
-      ]
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      interaction: { mode: "index", intersect: false },
-      plugins: {
-        legend: {
-          display: true, position: "top", align: "end",
-          labels: { usePointStyle: true, boxWidth: 12, padding: 18 }
-        },
-        tooltip: { callbacks: { label: ctx => ` ${ctx.dataset.label}: ${fmt(ctx.parsed.y)}` } },
-      },
-      scales: {
-        x: { grid: { display: false } },
-        y: { grid: { color: C.gridLine }, beginAtZero: true, ticks: { callback: fmt } },
-      }
+function renderVisitors(d) {
+  const cv = $("cVisitors"); if (!cv) return;
+  const wks = d.weekly_visitors;
+  new Chart(cv, { type:"line", data:{
+    labels: wks.map(w=>shortDate(w.week)),
+    datasets:[
+      { label:"Page views",       data:wks.map(w=>w.page_views||0),      borderColor:C.deepGreen,  backgroundColor:"rgba(14,113,92,.08)", fill:true, tension:.3, borderWidth:2, pointRadius:3 },
+      { label:"Unique visitors",  data:wks.map(w=>w.unique_visitors||0), borderColor:C.brightGreen, backgroundColor:"transparent", fill:false, tension:.3, borderWidth:2, pointRadius:3, borderDash:[4,3] }
+    ]
+  }, options:{
+    responsive:true, maintainAspectRatio:false,
+    interaction:{mode:"index",intersect:false},
+    plugins:{ legend:{display:true,position:"top",align:"end",labels:{usePointStyle:true,boxWidth:12,padding:18}} },
+    scales:{
+      x:{grid:{display:false}},
+      y:{grid:{color:C.gridLine}, beginAtZero:true, ticks:{callback:fmt}}
     }
-  });
+  }});
 }
 
-function chartVisitors(d) {
-  const canvas = $("chart-visitors");
-  if (!canvas) return;
-
-  const weeks  = d.weekly_visitors;
-  const labels = weeks.map(w => shortDate(w.week));
-
-  new Chart(canvas, {
-    type: "line",
-    data: {
-      labels,
-      datasets: [
-        {
-          label: "Page views",
-          data: weeks.map(w => w.page_views || 0),
-          borderColor: C.deepGreen,
-          backgroundColor: "rgba(14,113,92,.08)",
-          fill: true,
-          tension: 0.3,
-          borderWidth: 2,
-          pointRadius: 3,
-        },
-        {
-          label: "Unique visitors",
-          data: weeks.map(w => w.unique_visitors || 0),
-          borderColor: C.brightGreen,
-          backgroundColor: "transparent",
-          fill: false,
-          tension: 0.3,
-          borderWidth: 2,
-          pointRadius: 3,
-          borderDash: [4, 3],
-        }
-      ]
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      interaction: { mode: "index", intersect: false },
-      plugins: {
-        legend: {
-          display: true, position: "top", align: "end",
-          labels: { usePointStyle: true, boxWidth: 12, padding: 18 }
-        },
-      },
-      scales: {
-        x: { grid: { display: false } },
-        y: { grid: { color: C.gridLine }, beginAtZero: true, ticks: { callback: fmt } },
-      }
-    }
-  });
+// ── Download Snapshot ──────────────────────────────────────────────────────
+function downloadSnapshot() {
+  const data = window.DASHBOARD_DATA;
+  if (!data) return;
+  // Embed data directly into a copy of this page as an inline script
+  const dataScript = `<script>window.DASHBOARD_DATA = ${JSON.stringify(data)};<\/script>`;
+  let html = document.documentElement.outerHTML;
+  // Replace the two data-loading scripts with the embedded version
+  html = html.replace(/<script>window\.DASHBOARD_DATA = null;<\/script>\s*<script src="data\.js"[^>]*><\/script>/, dataScript);
+  // Remove drop screen, keep dashboard visible
+  html = html.replace(/id="drop-screen"[^>]*>/, 'id="drop-screen" style="display:none">');
+  html = html.replace(/id="dashboard"[^>]*>/, 'id="dashboard" style="display:block">');
+  const blob = new Blob([html], {type:"text/html"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `autobahn-linkedin-${data.latest_date || "snapshot"}.html`;
+  a.click();
+  URL.revokeObjectURL(a.href);
 }
 
-// ─── Render ───────────────────────────────────────────────────────────────────
-function render(d) {
-  fillHeader(d);
-  $("main").innerHTML = buildMain(d);
-  chartGrowth(d);
-  chartWeekly(d);
-  chartVisitors(d);
-}
-
-// ─── Init ─────────────────────────────────────────────────────────────────────
+// ── Init ───────────────────────────────────────────────────────────────────
 (function init() {
-  if (typeof window.DASHBOARD_DATA !== "undefined") {
-    render(window.DASHBOARD_DATA);
-  } else {
-    $("main").innerHTML = `
-      <div class="empty" style="padding:100px 24px">
-        <strong>No data loaded.</strong><br><br>
-        Drop LinkedIn CSV exports into <code>/data</code>, then run:<br><br>
-        <code>python build.py</code><br><br>
-        Then reload this page.
-      </div>`;
-  }
+  // Priority 1: pre-built data.js (GitHub Pages deploy)
+  if (window.DASHBOARD_DATA) { renderDashboard(window.DASHBOARD_DATA); return; }
+  // Priority 2: cached from last session
+  try {
+    const cached = localStorage.getItem("autobahn_dashboard");
+    if (cached) { window.DASHBOARD_DATA = JSON.parse(cached); renderDashboard(window.DASHBOARD_DATA); return; }
+  } catch(e) {}
+  // Priority 3: show drop screen
+  $("drop-screen").style.display = "flex";
 })();
 </script>
-
 </body>
 </html>
